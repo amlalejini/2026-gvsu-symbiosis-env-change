@@ -44,7 +44,7 @@ fixed_parameters = {
     "SYM_AGE_MAX": "5000",
     # -- Output config ---
     "SPATIAL_DATA_OUTPUT": "1",
-    "SPATIAL_DATA_INTERVAL": "200000",
+    "SPATIAL_DATA_INTERVAL": "100000",
     # -- SGP mode general --
     "CYCLES_PER_UPDATE": "16",
     "SGP_MUT_PER_BIT_RATE": "0.005",
