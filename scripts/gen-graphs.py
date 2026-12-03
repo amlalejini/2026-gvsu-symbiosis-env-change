@@ -54,7 +54,8 @@ defaults = {
         "radius": 5,
         "dimension": 2,
         "seed": None,
-        "connect_components":False
+        "connect_components":False,
+        "connect_components_random":False
     },
     "cycle": {
         "nodes": 100

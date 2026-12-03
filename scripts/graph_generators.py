@@ -210,7 +210,8 @@ def gen_graph_random_geometric(
     radius:float,
     dimension:int,
     seed:int,
-    connect_components:bool = False
+    connect_components:bool = False,
+    connect_components_random:bool = False
 ):
     """
     Function generates a random geometric graph. Based on the workings of Penrose.
@@ -232,6 +233,7 @@ def gen_graph_random_geometric(
     # If we need to guarantee graph is connected, and it's not already connected,
     # need to find components and connect them together.
     if connect_components and (not nx.is_connected(graph)):
+        print(f"Connecting disconnected parts of the graph: {nx.number_connected_components(graph)}")
         def sqdist(pos_a, pos_b):
             return (pos_a[0] - pos_b[0])**2 + (pos_a[1] - pos_b[1])**2
         # For each component, connect one of its nodes to a node in another component
@@ -240,28 +242,36 @@ def gen_graph_random_geometric(
             # If only 1 components, we're done.
             if len(components) == 1:
                 break
-            # Otherwise, connect a node from the first (smallest) component to
-            # another component.
-            components.sort(key=len)
-            focal_component = components[0]
-            min_edge = None
-            min_dist = None
-            dist_cache = {}
-            for from_node in focal_component:
-                from_pos = graph.nodes[from_node]["pos"]
-                # For each other component
-                for comp_i in range(1, len(components)):
-                    target_comp = components[comp_i]
-                    for to_node in target_comp:
-                        edge = frozenset({from_node, to_node})
-                        if not edge in dist_cache:
-                            dist_cache[edge] = sqdist(from_pos, graph.nodes[to_node]["pos"])
-                        dist = dist_cache[edge]
-                        if (min_dist is None) or (dist < min_dist):
-                            min_dist = dist
-                            min_edge = edge
-            min_edge = tuple(min_edge)
-            graph.add_edge(min_edge[0], min_edge[1])
+            if connect_components_random:
+                # Pick two components to connect at random
+                component_ids = [i for i in range(len(components))]
+                ids = random.sample(component_ids, 2)
+                a = random.choice(list(components[ids[0]]))
+                b = random.choice(list(components[ids[1]]))
+                graph.add_edge(a, b)
+            else:
+                # Otherwise, connect a node from the first (smallest) component to
+                # another component.
+                components.sort(key=len)
+                focal_component = components[0]
+                min_edge = None
+                min_dist = None
+                dist_cache = {}
+                for from_node in focal_component:
+                    from_pos = graph.nodes[from_node]["pos"]
+                    # For each other component
+                    for comp_i in range(1, len(components)):
+                        target_comp = components[comp_i]
+                        for to_node in target_comp:
+                            edge = frozenset({from_node, to_node})
+                            if not edge in dist_cache:
+                                dist_cache[edge] = sqdist(from_pos, graph.nodes[to_node]["pos"])
+                            dist = dist_cache[edge]
+                            if (min_dist is None) or (dist < min_dist):
+                                min_dist = dist
+                                min_edge = edge
+                min_edge = tuple(min_edge)
+                graph.add_edge(min_edge[0], min_edge[1])
     return graph
 
 def gen_graph_barbell(
