@@ -7,7 +7,7 @@ Many of the functions from this are copied / adapted from those in this reposito
 '''
 import random
 import networkx as nx
-#import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt
 from typing import Optional
 
 def gen_graph_well_mixed(nodes:int):
@@ -205,7 +205,13 @@ def gen_graph_random_waxman(nodes:int, beta:float, alpha:float, seed:int):
     graph = nx.waxman_graph(n=nodes,beta=beta,alpha=alpha,seed=seed)
     return graph
 
-def gen_graph_random_geometric(nodes:int, radius:float, dimension:int, seed:int):
+def gen_graph_random_geometric(
+    nodes:int,
+    radius:float,
+    dimension:int,
+    seed:int,
+    connect_components:bool = False
+):
     """
     Function generates a random geometric graph. Based on the workings of Penrose.
     Attributes:
@@ -213,6 +219,7 @@ def gen_graph_random_geometric(nodes:int, radius:float, dimension:int, seed:int)
         radius(float):
         dimension(int):
         seed(int): Positive integer that intializes a random number generator.
+        connect_components(bool): Default False. If true, guarantee that entire graph is connected.
     Returns:
         The a random graph structure based on the parameters of
     """
@@ -222,6 +229,39 @@ def gen_graph_random_geometric(nodes:int, radius:float, dimension:int, seed:int)
         dim = dimension,
         seed = seed
     )
+    # If we need to guarantee graph is connected, and it's not already connected,
+    # need to find components and connect them together.
+    if connect_components and (not nx.is_connected(graph)):
+        def sqdist(pos_a, pos_b):
+            return (pos_a[0] - pos_b[0])**2 + (pos_a[1] - pos_b[1])**2
+        # For each component, connect one of its nodes to a node in another component
+        while True:
+            components = [c for c in nx.connected_components(graph)]
+            # If only 1 components, we're done.
+            if len(components) == 1:
+                break
+            # Otherwise, connect a node from the first (smallest) component to
+            # another component.
+            components.sort(key=len)
+            focal_component = components[0]
+            min_edge = None
+            min_dist = None
+            dist_cache = {}
+            for from_node in focal_component:
+                from_pos = graph.nodes[from_node]["pos"]
+                # For each other component
+                for comp_i in range(1, len(components)):
+                    target_comp = components[comp_i]
+                    for to_node in target_comp:
+                        edge = frozenset({from_node, to_node})
+                        if not edge in dist_cache:
+                            dist_cache[edge] = sqdist(from_pos, graph.nodes[to_node]["pos"])
+                        dist = dist_cache[edge]
+                        if (min_dist is None) or (dist < min_dist):
+                            min_dist = dist
+                            min_edge = edge
+            min_edge = tuple(min_edge)
+            graph.add_edge(min_edge[0], min_edge[1])
     return graph
 
 def gen_graph_barbell(
@@ -793,8 +833,16 @@ def add_random_nodes(graph:nx.Graph, new_size:int, seed:Optional[int] = None):
         graph.add_edge(conn_node, next_node_id)
         next_node_id = get_next_id(next_node_id + 1)
 
-# Make dictionary that associates name with generator function
+def add_additional_node_info(graph):
+    is_directed = nx.is_directed(graph)
+    for node in graph.nodes:
+        if is_directed:
+            graph.nodes[node]["out_degree"] = graph.out_degree(node)
+            graph.nodes[node]["in_degree"] = graph.in_degree(node)
+        else:
+            graph.nodes[node]["degree"] = graph.degree(node)
 
+# Make dictionary that associates name with generator function
 _graph_generators = {
     "well-mixed": gen_graph_well_mixed,
     "toroidal-lattice": gen_graph_toroidal_lattice,
@@ -834,6 +882,13 @@ def get_generator_fun(name:str):
     #     with_labels = True,
     # )
     # plt.show()
+
+# nx.draw(
+#     graph,
+#     pos = {node:graph.nodes[node]["pos"] for node in graph.nodes},
+#     with_labels = True,
+# )
+# plt.show()
 
 # gen_detour(
 #     clique_size=3,

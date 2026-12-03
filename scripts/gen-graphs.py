@@ -8,6 +8,7 @@ import os
 import graph_generators as ggen
 import utilities as utils
 import graph_utilities as gutils
+import networkx as nx
 
 # Define default values for generating each graph type
 # - Fall back to defaults if not defined in config file.
@@ -51,7 +52,8 @@ defaults = {
         "nodes": 100,
         "radius": 5,
         "dimension": 2,
-        "seed": None
+        "seed": None,
+        "connect_components":False
     },
     "cycle": {
         "nodes": 100
@@ -234,6 +236,10 @@ def main():
                 base_name = ".".join(out_name.split(".")[:-1])
                 node_info_name = f"node_info_{base_name}.csv"
                 node_info_path = os.path.join(args.dump_dir, node_info_name)
+                # Add some basic information to graph info
+                if "node_info" in graph_cfg:
+                    node_info_cfg = graph_cfg["node_info"]
+                    ggen.add_additional_node_info(graph)
                 gutils.write_node_info(node_info_path, graph)
 
 
