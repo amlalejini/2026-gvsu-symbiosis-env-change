@@ -9,6 +9,7 @@ import graph_generators as ggen
 import utilities as utils
 import graph_utilities as gutils
 import networkx as nx
+import graph_summary as gsum
 
 # Define default values for generating each graph type
 # - Fall back to defaults if not defined in config file.
@@ -150,6 +151,7 @@ def main():
     parser.add_argument("-l", "--list_graphs", action="store_true", help="List all available graphs (does not run generators).")
     parser.add_argument("-o", "--overwrite", action="store_true", help="If output file with exact same name exists in dump directory, regenerate and overwrite.")
     parser.add_argument("--name_with_seed", action="store_true", help="Should output files w/count > 1 be differentiated with seed or consecutive ids, starting at 0")
+    parser.add_argument("--graph_summary_output_mode", type=str, default="multi-file", choices=["single-file", "multi-file"])
 
     args = parser.parse_args()
 
@@ -167,10 +169,18 @@ def main():
     config = None
     with open(args.config, "r") as fp:
         config = json.load(fp)
-    # print(config)
+
+    # Configure graph summary output
+    graph_summary_multifile = args.graph_summary_output_mode == "multi-file"
+    graph_summary_content = []
 
     # Create dump directory
     utils.mkdir_p(args.dump_dir)
+
+    global_output_graph_summary = "output_graph_properties" in config
+    graph_summary_properties = set(config.get("output_graph_properties", []))
+
+    global_output_node_info = config.get("output_node_info", False)
 
     # Loop over graphs specified in config, creating each.
     if "graphs-to-generate" not in config:
@@ -232,15 +242,40 @@ def main():
             output_modes[mode]["write_fun"](out_path, graph)
 
             # Output node info?
-            if graph_cfg.get("output_node_info", False):
-                base_name = ".".join(out_name.split(".")[:-1])
+            base_name = ".".join(out_name.split(".")[:-1])
+            output_node_info = graph_cfg.get("output_node_info", global_output_node_info)
+            if output_node_info:
                 node_info_name = f"node_info_{base_name}.csv"
                 node_info_path = os.path.join(args.dump_dir, node_info_name)
-                # Add some basic information to graph info
-                if "node_info" in graph_cfg:
-                    node_info_cfg = graph_cfg["node_info"]
-                    ggen.add_additional_node_info(graph)
+                # node_info_cfg = graph_cfg["node_info"]
+                ggen.add_additional_node_info(graph)
                 gutils.write_node_info(node_info_path, graph)
+
+            # Output graph summary?
+            local_output_graph_summary = "output_graph_properties" in graph_cfg
+            if global_output_graph_summary or local_output_graph_summary:
+                properties = set(graph_cfg["output_graph_properties"]) if local_output_graph_summary else set()
+                properties.update(graph_summary_properties)
+                graph_summary_info = gsum.calc_graph_summary_properties(graph, properties)
+                if graph_summary_multifile:
+                    graph_summary_name = f"graph_summary_{base_name}.csv"
+                    graph_summary_path = os.path.join(args.dump_dir, graph_summary_name)
+                    # Output one file per graph (property, value)
+                    output_info = [
+                        {"property": property, "value": graph_summary_info[property]}
+                        for property in graph_summary_info
+                    ]
+                    utils.write_csv(graph_summary_path, output_info)
+                else:
+                    # single-file summary output
+                    graph_summary_info["graph_name"] = base_name
+                    graph_summary_content.append(graph_summary_info)
+
+    # If in single-file mode and we should output graph summary information
+    if not graph_summary_multifile and (len(graph_summary_content) > 0):
+        graph_summary_path = os.path.join(args.dump_dir, "graph_summary_info.csv")
+        utils.write_csv(graph_summary_path, graph_summary_content)
+
 
 
 if __name__ == "__main__":
