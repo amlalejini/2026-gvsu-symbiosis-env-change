@@ -1,0 +1,46 @@
+{
+  "output_graph_properties": ["density","degree","girth","diameter","is_connected","num_connected_components","degree_assortivity_coef"],
+  "output_node_info": true,
+  "graphs-to-generate": [
+    {
+      "graph": "random-geometric",
+      "params": {"seed": 11, "nodes": 10000, "dimension": 2, "radius": 0.01, "connect_components": true, "connect_components_random": true},
+      "output_id": "rgg_r=0.010"
+    },
+    {
+      "graph": "random-geometric",
+      "params": {"seed": 11, "nodes": 10000, "dimension": 2, "radius": 0.02, "connect_components": true, "connect_components_random": true},
+      "output_id": "rgg_r=0.020"
+    },
+    {
+      "graph": "random-geometric",
+      "params": {"seed": 11, "nodes": 10000, "dimension": 2, "radius": 0.05, "connect_components": true, "connect_components_random": true},
+      "output_id": "rgg_r=0.050"
+    },
+    {
+      "graph": "random-geometric",
+      "params": {"seed": 11, "nodes": 10000, "dimension": 2, "radius": 0.075, "connect_components": true, "connect_components_random": true},
+      "output_id": "rgg_r=0.075"
+    },
+    {
+      "graph": "random-geometric",
+      "params": {"seed": 11, "nodes": 10000, "dimension": 2, "radius": 0.1, "connect_components": true, "connect_components_random": true},
+      "output_id": "rgg_r=0.100"
+    },
+    {
+      "graph": "random-geometric",
+      "params": {"seed": 11, "nodes": 10000, "dimension": 2, "radius": 0.15, "connect_components": true, "connect_components_random": true},
+      "output_id": "rgg_r=0.150"
+    },
+    {
+      "graph": "random-geometric",
+      "params": {"seed": 11, "nodes": 10000, "dimension": 2, "radius": 0.2, "connect_components": true, "connect_components_random": true},
+      "output_id": "rgg_r=0.200"
+    },
+    {
+      "graph": "random-geometric",
+      "params": {"seed": 11, "nodes": 10000, "dimension": 2, "radius": 0.3, "connect_components": true, "connect_components_random": true},
+      "output_id": "rgg_r=0.300"
+    }
+  ]
+}
