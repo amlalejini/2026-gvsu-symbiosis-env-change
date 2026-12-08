@@ -7,7 +7,7 @@ EXP_DIR=${REPO_DIR}/experiments/${EXP_NAME}/
 SPATIAL_STRUCT_DIR=${EXP_DIR}/hpc/spatial-structs/
 
 DUMP_DIR=./dump
-FINAL_UPDATE=100000
+FINAL_UPDATE=200000
 TS_UNITS=interval
 TS_RES=10
 
