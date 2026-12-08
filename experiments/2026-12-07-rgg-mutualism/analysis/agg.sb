@@ -10,8 +10,8 @@
 
 # Variables for convenience
 EXP_NAME=2026-12-07-rgg-mutualism
-REPO_DIR=/mnt/home/lalejini/devo_ws/2026-gvsu-symbiosis-env-change/
-EXP_DIR=${REPO_DIR}/experiments/${EXP_NAME}/
+REPO_DIR=/mnt/home/lalejini/devo_ws/2026-gvsu-symbiosis-env-change
+EXP_DIR=${REPO_DIR}/experiments/${EXP_NAME}
 
 # Load correct environment variables, modules, etc.
 source ${REPO_DIR}/hpc-env/msu-hpc-env.sh

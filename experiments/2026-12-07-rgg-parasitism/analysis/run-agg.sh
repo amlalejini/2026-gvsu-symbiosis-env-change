@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 
 EXP_NAME=EXP_NAME=2026-12-07-rgg-parasitism
-DATA_DIR=/mnt/scratch/lalejini/data/2026-gvsu-symbiosis-env-change/${EXP_NAME}/
-REPO_DIR=/mnt/home/lalejini/devo_ws/2026-gvsu-symbiosis-env-change/
-EXP_DIR=${REPO_DIR}/experiments/${EXP_NAME}/
-SPATIAL_STRUCT_DIR=${EXP_DIR}/hpc/spatial-structs/
+DATA_DIR=/mnt/scratch/lalejini/data/2026-gvsu-symbiosis-env-change/${EXP_NAME}
+REPO_DIR=/mnt/home/lalejini/devo_ws/2026-gvsu-symbiosis-env-change
+EXP_DIR=${REPO_DIR}/experiments/${EXP_NAME}
+SPATIAL_STRUCT_DIR=${EXP_DIR}/hpc/spatial-structs
 
 DUMP_DIR=./dump
 FINAL_UPDATE=200000

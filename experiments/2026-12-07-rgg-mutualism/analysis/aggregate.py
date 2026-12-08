@@ -257,7 +257,7 @@ def main():
     print(use_interaction_values)
 
     if not os.path.exists(data_dir):
-        print("Unable to find data directory.")
+        print(f"Unable to find data directory: {data_dir}")
         exit(-1)
 
     # Verify time series resolution >= 1
