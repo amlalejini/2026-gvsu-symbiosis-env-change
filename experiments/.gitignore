@@ -1,3 +1,4 @@
 test/
 spatial-structs/
 test-data/
+*.tar.*
