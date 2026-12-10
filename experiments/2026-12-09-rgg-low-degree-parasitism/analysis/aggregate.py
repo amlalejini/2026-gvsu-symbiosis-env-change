@@ -524,11 +524,11 @@ def main():
                 "vert_success": 0
             }
             for field in line:
-                str_parts = field.split("_")[:2]
+                str_parts = field.split("_")
                 if str_parts[0] in ["horiz", "vert"] and len(str_parts) > 2:
                     transmission_type = "_".join(str_parts[:2])
                     if transmission_type in to_sum:
-                        to_sum[transmission_type] += 1
+                        to_sum[transmission_type] += int(line[field])
             # Add transmission sums to line
             for t in to_sum:
                 line[t] = to_sum[t]

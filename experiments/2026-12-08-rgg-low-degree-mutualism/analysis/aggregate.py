@@ -165,10 +165,10 @@ tasks_file_fields_time_series = {
 }
 
 transmission_rates_fields_time_series = {
-    "attempts_horiztrans",
-    "successes_horiztrans",
-    "attempts_verttrans",
-    "successes_verttrans"
+    "horiz_attempt",
+    "horiz_success",
+    "vert_attempt",
+    "vert_success"
 }
 
 def extract_summary_data(data, target_update, fields, prefix=None):
@@ -514,6 +514,31 @@ def main():
                 prefix = "TransmissionRates"
             )
         )
+
+        # Summarize transmission types:
+        for line in transmission_rates_data:
+            to_sum = {
+                "horiz_attempt": 0,
+                "horiz_success": 0,
+                "vert_attempt": 0,
+                "vert_success": 0
+            }
+            for field in line:
+                str_parts = field.split("_")
+                if str_parts[0] in ["horiz", "vert"] and len(str_parts) > 2:
+                    transmission_type = "_".join(str_parts[:2])
+                    if transmission_type in to_sum:
+                        to_sum[transmission_type] += int(line[field])
+            # Add transmission sums to line
+            for t in to_sum:
+                line[t] = to_sum[t]
+
+        # BOOKMark
+        # - horiz_attempt_
+        # - horiz_success_
+        # - vert_attempt_
+        # - vert_success_
+
 
         # Extract time series info
         if run_finished_target:
