@@ -1,0 +1,1680 @@
+# Spatial structure - Parasitism on different random geometric graphs
+
+## Dependencies and setup
+
+Load required libraries.
+
+```{r}
+library(tidyverse)
+library(cowplot)
+library(khroma)
+library(knitr)
+library(kableExtra)
+library(janitor)
+library(ggrepel)
+```
+
+Configure variable to hold path to working directory.
+
+```{r}
+# Build relative path from R's working directory to what is actually the working
+# directory for this experiment.
+experiment_slug <- "2026-12-09-rgg-low-degree-parasitism"
+working_directory <- paste(
+  "experiments",
+  experiment_slug,
+  "analysis",
+  sep = "/"
+)
+```
+
+Configure default plot theme, create directory for saving plots.
+
+```{r}
+# Use the cowplot theme as our default for ggplots
+theme_set(theme_cowplot())
+# Create directory to save plots
+plot_dir <- paste(
+  working_directory,
+  "plots",
+  sep = "/"
+)
+dir.create(
+  plot_dir,
+  showWarnings = FALSE
+)
+```
+
+### Load and preprocess data
+
+```{r}
+tasks <- c("NOT", "NAND", "OR_NOT", "AND", "OR", "AND_NOT", "NOR", "XOR", "EQU")
+max_pop_size <- 100 * 100
+threshold <- 50 #0.025 * max_pop_size
+num_replicates <- 30
+env_levels <- c(
+  "r=0.010",
+  "r=0.011",
+  "r=0.013",
+  "r=0.014",
+  "r=0.015",
+  "r=0.016",
+  "r=0.017",
+  "r=0.019",
+  "r=0.020",
+  "well-mixed"
+)
+```
+
+#### Summary data
+
+```{r}
+summary_data_path <- paste(
+  working_directory,
+  "data",
+  "summary.csv",
+  sep = "/"
+)
+summary_data <- read_csv(summary_data_path)
+# Do any universal preprocessing
+summary_data <- summary_data %>%
+  mutate(
+    SEED = as.factor(SEED),
+    START_MOI = as.factor(START_MOI),
+    VERTICAL_TRANSMISSION = as.factor(VERTICAL_TRANSMISSION),
+    HEALTH_TYPE = as.factor(HEALTH_TYPE),
+    HEALTH_INTERACTION_CHANCE = as.factor(HEALTH_INTERACTION_CHANCE),
+    MUTUALIST_CYCLE_GAIN_PROP = as.factor(MUTUALIST_CYCLE_GAIN_PROP),
+    PARASITE_CYCLE_LOSS_PROP = as.factor(PARASITE_CYCLE_LOSS_PROP),
+    PARASITE_BASE_CYCLE_PROP = as.factor(PARASITE_BASE_CYCLE_PROP),
+    MUTUALIST_CYCLE_DONATE_MULTIPLIER = as.factor(MUTUALIST_CYCLE_DONATE_MULTIPLIER), # nolint: line_length_linter.
+    PARASITE_CYCLE_STEAL_MULTIPLIER = as.factor(PARASITE_CYCLE_STEAL_MULTIPLIER), # nolint: line_length_linter.
+    HOST_ONLY_FIRST_TASK_CREDIT = as.factor(HOST_ONLY_FIRST_TASK_CREDIT),
+    SYM_ONLY_FIRST_TASK_CREDIT = as.factor(SYM_ONLY_FIRST_TASK_CREDIT),
+    EVENTS_CFG_PATH = as.factor(EVENTS_CFG_PATH),
+    SPATIAL_STRUCT_MODE = as.factor(SPATIAL_STRUCT_MODE),
+    SPATIAL_STRUCT_CFG_PATH = as.factor(SPATIAL_STRUCT_CFG_PATH)
+  ) %>%
+  mutate(
+    task_credit = paste0(
+      "H", HOST_ONLY_FIRST_TASK_CREDIT,
+      "S", SYM_ONLY_FIRST_TASK_CREDIT
+    ),
+    interaction_multiplier = as.factor(PARASITE_CYCLE_STEAL_MULTIPLIER),
+    sym_condition = case_when(
+      START_MOI == "0" ~ "no-syms",
+      START_MOI == "1" & HEALTH_TYPE == "parasite" ~ "parasite",
+      START_MOI == "1" & HEALTH_TYPE == "mutualist" ~ "mutualist",
+      .default = "unknown" # precaution against unexpected parameterizations
+    ),
+    environment = case_when(
+      SPATIAL_STRUCT_MODE == "well-mixed" ~ "well-mixed",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.010.mat" ~ "r=0.010",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.011.mat" ~ "r=0.011",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.013.mat" ~ "r=0.013",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.014.mat" ~ "r=0.014",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.015.mat" ~ "r=0.015",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.016.mat" ~ "r=0.016",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.017.mat" ~ "r=0.017",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.019.mat" ~ "r=0.019",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.020.mat" ~ "r=0.020",
+      .default = "unknown"
+    )
+  ) %>%
+  mutate(
+    environment = factor(
+      environment,
+      levels = env_levels
+    ),
+    treatment = paste0(
+      sym_condition, "_", environment
+    )
+  ) %>%
+  mutate(
+    treatment = as.factor(
+      treatment
+    )
+  )
+```
+
+#### Time series data
+
+```{r}
+time_data_path <- paste(
+  working_directory,
+  "data",
+  "time_series.csv",
+  sep = "/"
+)
+time_data <- read_csv(time_data_path)
+
+# Do any universal preprocessing
+time_data <- time_data %>%
+  mutate(
+    SEED = as.factor(SEED),
+    START_MOI = as.factor(START_MOI),
+    HEALTH_TYPE = as.factor(HEALTH_TYPE),
+    SPATIAL_STRUCT_MODE = as.factor(SPATIAL_STRUCT_MODE),
+    SPATIAL_STRUCT_CFG_PATH = as.factor(SPATIAL_STRUCT_CFG_PATH)
+  ) %>%
+  mutate(
+    sym_condition = case_when(
+      START_MOI == "0" ~ "no-syms",
+      START_MOI == "1" & HEALTH_TYPE == "parasite" ~ "parasite",
+      START_MOI == "1" & HEALTH_TYPE == "mutualist" ~ "mutualist",
+      .default = "unknown" # precaution against unexpected parameterizations
+    ),
+    environment = case_when(
+      SPATIAL_STRUCT_MODE == "well-mixed" ~ "well-mixed",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.010.mat" ~ "r=0.010",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.011.mat" ~ "r=0.011",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.013.mat" ~ "r=0.013",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.014.mat" ~ "r=0.014",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.015.mat" ~ "r=0.015",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.016.mat" ~ "r=0.016",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.017.mat" ~ "r=0.017",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.019.mat" ~ "r=0.019",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.020.mat" ~ "r=0.020",
+      .default = "unknown"
+    )
+  ) %>%
+  mutate(
+    environment = factor(
+      environment,
+      levels = env_levels
+    ),
+    treatment = paste0(
+      sym_condition, "_", environment
+    )
+  ) %>%
+  mutate(
+    treatment = as.factor(
+      treatment
+    )
+  )
+```
+
+#### Spatial regions data
+
+Data where each row includes information about one region in one run.
+
+For these runs, each spatial structure has just one region.
+But, this data file still helps to summarize evolutionary engagement at the end of
+the run.
+
+```{r}
+spatial_region_data_path <- paste(
+  working_directory,
+  "data",
+  "spatial_region_data.csv",
+  sep = "/"
+)
+spatial_region_data <- read_csv(spatial_region_data_path)
+
+spatial_region_data <- spatial_region_data %>%
+  mutate(
+    SEED = as.factor(SEED),
+    START_MOI = as.factor(START_MOI),
+    HEALTH_TYPE = as.factor(HEALTH_TYPE),
+    SPATIAL_STRUCT_MODE = as.factor(SPATIAL_STRUCT_MODE),
+    SPATIAL_STRUCT_CFG_PATH = as.factor(SPATIAL_STRUCT_CFG_PATH),
+    region = as.factor(region)
+  ) %>%
+  mutate(
+    sym_condition = case_when(
+      START_MOI == "0" ~ "no-syms",
+      START_MOI == "1" & HEALTH_TYPE == "parasite" ~ "parasite",
+      START_MOI == "1" & HEALTH_TYPE == "mutualist" ~ "mutualist",
+      .default = "unknown" # precaution against unexpected parameterizations
+    ),
+    environment = case_when(
+      SPATIAL_STRUCT_MODE == "well-mixed" ~ "well-mixed",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.010.mat" ~ "r=0.010",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.011.mat" ~ "r=0.011",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.013.mat" ~ "r=0.013",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.014.mat" ~ "r=0.014",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.015.mat" ~ "r=0.015",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.016.mat" ~ "r=0.016",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.017.mat" ~ "r=0.017",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.019.mat" ~ "r=0.019",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.020.mat" ~ "r=0.020",
+      .default = "unknown"
+    )
+  ) %>%
+  mutate(
+    environment = factor(
+      environment,
+      levels = env_levels
+    ),
+    treatment = paste0(
+      sym_condition, "_", environment
+    )
+  ) %>%
+  mutate(
+    treatment = as.factor(
+      treatment
+    )
+  )
+```
+
+#### Task discoveries data
+
+Data where each row represents task discovery information for one task in one run.
+
+```{r}
+task_discovery_data_path <- paste(
+  working_directory,
+  "data",
+  "task_discovery.csv",
+  sep = "/"
+)
+task_discovery_data <- read_csv(task_discovery_data_path)
+
+task_discovery_data <- task_discovery_data %>%
+  mutate(
+    SEED = as.factor(SEED),
+    START_MOI = as.factor(START_MOI),
+    HEALTH_TYPE = as.factor(HEALTH_TYPE),
+    SPATIAL_STRUCT_MODE = as.factor(SPATIAL_STRUCT_MODE),
+    SPATIAL_STRUCT_CFG_PATH = as.factor(SPATIAL_STRUCT_CFG_PATH),
+    host_discovered_region = as.factor(host_discovered_region),
+    host_parent_offspring_discovered_region = as.factor(host_parent_offspring_discovered_region), # nolint: line_length_linter.
+    sym_discovered_region = as.factor(sym_discovered_region),
+    sym_parent_offspring_discovered_region = as.factor(sym_parent_offspring_discovered_region), # nolint: line_length_linter.
+    task_id = as.factor(task_id),
+    task_name = as.factor(task_name),
+  ) %>%
+  mutate(
+    sym_condition = case_when(
+      START_MOI == "0" ~ "no-syms",
+      START_MOI == "1" & HEALTH_TYPE == "parasite" ~ "parasite",
+      START_MOI == "1" & HEALTH_TYPE == "mutualist" ~ "mutualist",
+      .default = "unknown" # precaution against unexpected parameterizations
+    ),
+    environment = case_when(
+      SPATIAL_STRUCT_MODE == "well-mixed" ~ "well-mixed",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.010.mat" ~ "r=0.010",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.011.mat" ~ "r=0.011",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.013.mat" ~ "r=0.013",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.014.mat" ~ "r=0.014",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.015.mat" ~ "r=0.015",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.016.mat" ~ "r=0.016",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.017.mat" ~ "r=0.017",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.019.mat" ~ "r=0.019",
+      SPATIAL_STRUCT_CFG_PATH == "rgg_r=0.020.mat" ~ "r=0.020",
+      .default = "unknown"
+    )
+  ) %>%
+  mutate(
+    environment = factor(
+      environment,
+      levels = env_levels
+    ),
+    treatment = paste0(
+      sym_condition, "_", environment
+    )
+  ) %>%
+  mutate(
+    treatment = as.factor(
+      treatment
+    )
+  )
+```
+
+## Extinctions
+
+If a run was configured without a maximum symbiont age, it is possible that even
+if symbionts are not extinct, they are not capable of independent reproduction.
+I.e., they can lose their ability to reproduce on their own, disengage from their host,
+and then become "vistigial" free-riders.
+
+```{r}
+sym_min_pop_sizes <- time_data %>%
+  group_by(SEED) %>%
+  slice_min(
+    OrgCounts_hosted_sym_count,
+    n = 1
+  ) %>%
+  slice_min(
+    update,
+    n = 1
+  )
+
+reps_with_extinct_syms <- sym_min_pop_sizes %>%
+  group_by(
+    treatment
+  ) %>%
+  summarize(
+    reps_with_extinct_syms = sum(OrgCounts_hosted_sym_count == 0)
+  )
+
+host_min_pop_sizes <- time_data %>%
+  group_by(SEED) %>%
+  slice_min(
+    OrgCounts_host_count,
+    n = 1
+  ) %>%
+  slice_min(
+    update,
+    n = 1
+  )
+
+reps_with_extinct_hosts <- host_min_pop_sizes %>%
+  group_by(
+    treatment
+  ) %>%
+  summarize(
+    reps_with_extinct_hosts = sum(OrgCounts_host_count == 0)
+  )
+
+extinctions <- full_join(
+  reps_with_extinct_syms,
+  reps_with_extinct_hosts
+)
+extinctions <- extinctions %>%
+  arrange(
+    desc(reps_with_extinct_hosts), desc(reps_with_extinct_syms)
+  )
+extinction_table <- kable(extinctions) %>%
+  kable_styling(latex_options = "striped")
+save_kable(
+  extinction_table,
+  paste(
+    plot_dir,
+    "extinctions.pdf",
+    sep = "/"
+  )
+)
+```
+
+## Spatial region summary analyses
+
+### Endosymbiont occupancy by region
+
+```{r}
+regional_endosym_occupancy_plt <- spatial_region_data %>%
+  filter(sym_condition != "no-syms") %>%
+  ggplot(
+    mapping = aes(
+      x = environment,
+      y = endosym_occupany_regional_prop,
+      color = environment
+    )
+  ) +
+  geom_point(
+    mapping = aes(fill = region),
+    position = position_jitter(width = .15),
+    size = .5,
+    alpha = 0.8
+  ) +
+  geom_boxplot(
+    width = .1,
+    outlier.shape = NA,
+    alpha = 0.5
+  ) +
+  # facet_grid(
+  #   environment ~ VERTICAL_TRANSMISSION,
+  #   axes = "all_x"
+  # ) +
+  theme(
+    legend.position = "none",
+    panel.border = element_rect(color = "black", linewidth = 1)
+  )
+
+ggsave(
+  file = paste(plot_dir, "regional_endosym_occupancy_plt.pdf", sep = "/"),
+  plot = regional_endosym_occupancy_plt,
+  width = 10,
+  height = 8
+)
+```
+
+### Average host lineage length
+
+```{r}
+regional_avg_host_lineage_length_plt <- spatial_region_data %>%
+  ggplot(
+    mapping = aes(
+      x = environment,
+      y = avg_host_lineage_length,
+      color = sym_condition
+    )
+  ) +
+  geom_point(
+    mapping = aes(fill = sym_condition),
+    position = position_jitterdodge(),
+    size = .5,
+    alpha = 0.8
+  ) +
+  geom_boxplot(
+    # width = .1,
+    outlier.shape = NA,
+    alpha = 0.5,
+    position = position_dodge()
+  ) +
+  # facet_wrap(
+  #   ~ environment,
+  #   axes = "all_x"
+  # ) +
+  theme(
+    legend.position = "bottom",
+    panel.border = element_rect(color = "black", linewidth = 1)
+  )
+
+ggsave(
+  file = paste(plot_dir, "regional_avg_host_lineage_length_plt.pdf", sep = "/"),
+  plot = regional_avg_host_lineage_length_plt,
+  width = 10,
+  height = 8
+)
+```
+
+### Host-symbiont matching parent task profiles
+
+```{r}
+host_sym_matching_parent_task_profile_regional_prop_plt <- spatial_region_data %>%
+  filter(sym_condition != "no-syms") %>%
+  ggplot(
+    mapping = aes(
+      x = environment,
+      y = host_sym_matching_parent_task_profile_regional_prop,
+      color = environment
+    )
+  ) +
+  geom_point(
+    mapping = aes(fill = environment),
+    position = position_jitter(width = 0.15),
+    size = .5,
+    alpha = 0.8
+  ) +
+  geom_boxplot(
+    width = .1,
+    outlier.shape = NA,
+    alpha = 0.5,
+    position = position_dodge()
+  ) +
+  scale_y_continuous(
+    limits = c(0, 1.0)
+  ) +
+  # facet_wrap(
+  #   ~ environment,
+  #   axes = "all_x"
+  # ) +
+  theme(
+    legend.position = "none",
+    panel.border = element_rect(color = "black", linewidth = 1)
+  )
+
+ggsave(
+  file = paste(
+    plot_dir,
+    "host_sym_matching_parent_task_profile_regional_prop_plt.pdf",
+    sep = "/"
+  ),
+  plot = host_sym_matching_parent_task_profile_regional_prop_plt,
+  width = 10,
+  height = 8
+)
+```
+
+### Host parent-offspring complex task discovery by region
+
+```{r}
+host_parent_offspring_complex_task_discoveries_plt <- spatial_region_data %>%
+  ggplot(
+    mapping = aes(
+      x = environment,
+      y = host_parent_offspring_complex_task_discoveries,
+      color = sym_condition
+    )
+  ) +
+  geom_point(
+    mapping = aes(fill = sym_condition),
+    position = position_jitterdodge(),
+    size = .5,
+    alpha = 0.8
+  ) +
+  geom_boxplot(
+    # width = .1,
+    outlier.shape = NA,
+    alpha = 0.5,
+    position = position_dodge()
+  ) +
+  # facet_wrap(
+  #   ~ environment,
+  #   axes = "all_x"
+  # ) +
+  theme(
+    legend.position = "bottom",
+    panel.border = element_rect(color = "black", linewidth = 1)
+  )
+
+ggsave(
+  file = paste(
+    plot_dir,
+    "host_parent_offspring_complex_task_discoveries_plt.pdf",
+    sep = "/"
+  ),
+  plot = host_parent_offspring_complex_task_discoveries_plt,
+  width = 12,
+  height = 8
+)
+```
+
+## Task performance all time
+
+### Hosts
+
+Quantify whether tasks have been performed over course of entire run.
+
+```{r}
+# Pivot task data long:
+# 1) Select only relevant columns
+host_over_time_parent_task_data <- time_data %>%
+  select(
+    SEED,
+    treatment,
+    sym_condition,
+    environment,
+    update,
+    OrgCounts_host_count,
+    CurUpdate_AND_NOT_in_host_parent_org_counts,
+    CurUpdate_AND_in_host_parent_org_counts,
+    CurUpdate_EQU_in_host_parent_org_counts,
+    CurUpdate_NAND_in_host_parent_org_counts,
+    CurUpdate_NOR_in_host_parent_org_counts,
+    CurUpdate_NOT_in_host_parent_org_counts,
+    CurUpdate_OR_NOT_in_host_parent_org_counts,
+    CurUpdate_OR_in_host_parent_org_counts,
+    CurUpdate_XOR_in_host_parent_org_counts
+  ) %>%
+  pivot_longer(
+    c(
+      CurUpdate_AND_NOT_in_host_parent_org_counts,
+      CurUpdate_AND_in_host_parent_org_counts,
+      CurUpdate_EQU_in_host_parent_org_counts,
+      CurUpdate_NAND_in_host_parent_org_counts,
+      CurUpdate_NOR_in_host_parent_org_counts,
+      CurUpdate_NOT_in_host_parent_org_counts,
+      CurUpdate_OR_NOT_in_host_parent_org_counts,
+      CurUpdate_OR_in_host_parent_org_counts,
+      CurUpdate_XOR_in_host_parent_org_counts
+    ),
+    names_to = "task",
+    values_to = "task_in_parent_count"
+  ) %>%
+  mutate(
+    task = str_replace(task, "CurUpdate_", "")
+  ) %>%
+  mutate(
+    task = str_replace(task, "_in_host_parent_org_counts", "")
+  ) %>%
+  mutate(
+    task_completed_by_parent = task_in_parent_count >= threshold,
+    task = factor(
+      task,
+      levels = tasks,
+      labels = tasks
+    )
+  ) %>%
+  mutate(
+    task_complexity = case_when(
+      task == "NOT" ~ 1,
+      task == "NAND" ~ 1,
+      task == "OR_NOT" ~ 2,
+      task == "AND" ~ 2,
+      task == "OR" ~ 3,
+      task == "AND_NOT" ~ 3,
+      task == "NOR" ~ 4,
+      task == "XOR" ~ 4,
+      task == "EQU" ~ 5,
+      .default = -1
+    )
+  )
+
+host_parent_tasks_all_time_by_task <- host_over_time_parent_task_data %>%
+  # filter(update <= 100000) %>%
+  group_by(
+    SEED,
+    treatment,
+    sym_condition,
+    environment,
+    task
+  ) %>%
+  summarize(
+    n = n(),
+    parent_task_completed_ever = any(task_completed_by_parent)
+  ) %>%
+  ungroup() %>%
+  group_by(
+    treatment,
+    sym_condition,
+    environment,
+    task
+  ) %>%
+  summarize(
+    n = n(),
+    parent_tasks_completed_ever = sum(parent_task_completed_ever == TRUE)
+  )
+```
+
+Additionally, summarize by task complexity level.
+
+```{r}
+host_max_task_complexity_data <- host_over_time_parent_task_data %>%
+  group_by(
+    SEED,
+    treatment,
+    sym_condition,
+    environment,
+    task,
+    task_complexity
+  ) %>%
+  summarize(
+    n = n(),
+    parent_task_completed_ever = any(task_completed_by_parent)
+  ) %>%
+  ungroup() %>%
+  # This filter works fine because all replicates start with a task
+  filter(
+    parent_task_completed_ever
+  ) %>%
+  group_by(
+    SEED,
+    treatment,
+    sym_condition,
+    environment
+  ) %>%
+  summarize(
+    max_task_complexity = max(task_complexity)
+  ) %>%
+  mutate(
+    sym_condition = factor(
+      sym_condition,
+      levels = c(
+        "no-syms",
+        "parasite",
+        "mutualist"
+      )
+    )
+  )
+```
+
+```{r}
+host_parent_tasks_all_time_by_task <- host_parent_tasks_all_time_by_task %>%
+  mutate(
+    sym_condition = factor(
+      sym_condition,
+      levels = c(
+        "no-syms",
+        "parasite",
+        "mutualist"
+      )
+    )
+  )
+host_parent_tasks_all_time_by_task_plt <- host_parent_tasks_all_time_by_task %>%
+  ggplot(
+    aes(
+      x = task,
+      color = sym_condition,
+      fill = sym_condition,
+      y = parent_tasks_completed_ever
+    )
+  ) +
+  geom_col(
+    position = "dodge",
+    alpha = 0.5
+  ) +
+  geom_text(
+    aes(label = parent_tasks_completed_ever),
+    position = position_dodge(width = 1),
+    vjust = -0.5,
+    size = 2
+  ) +
+  scale_color_bright() +
+  scale_fill_bright() +
+  scale_x_discrete() +
+  scale_y_continuous(
+    limits = c(0, num_replicates+1)
+  ) +
+  facet_wrap(
+    ~environment,
+    nrow = 1,
+    axes = "all_x",
+    labeller = label_both
+  ) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(
+      angle = 90,
+      hjust = 1
+    )
+  )
+ggsave(
+  file = paste(plot_dir, "host_parent_tasks_all_time_by_task_plt.pdf", sep = "/"),
+  plot = host_parent_tasks_all_time_by_task_plt,
+  width = 15,
+  height = 8
+)
+```
+
+#### Maximum task complexity evolved
+
+```{r}
+host_max_task_complexity_plt <- host_max_task_complexity_data %>%
+  ggplot(
+    aes(
+      x = sym_condition,
+      fill = sym_condition,
+      y = max_task_complexity
+    )
+  ) +
+  geom_point(
+    mapping = aes(color = sym_condition),
+    position = position_jitterdodge(
+      jitter.width = 0.15,
+      jitter.height = 0.1
+    ),
+    size = .5,
+    alpha = 0.8
+  ) +
+  geom_boxplot(
+    width = .1,
+    outlier.shape = NA,
+    alpha = 0.5,
+    position = position_dodge()
+  ) +
+  scale_x_discrete() +
+  facet_wrap(~environment, nrow=1) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(
+      angle = 60,
+      hjust = 1
+    )
+  )
+ggsave(
+  file = paste(plot_dir, "host_max_task_complexity_plt.pdf", sep = "/"),
+  plot = host_max_task_complexity_plt,
+  width = 10,
+  height = 10
+)
+```
+
+#### Task complexity over time
+
+```{r}
+# Calculate average task complexity for each update
+avg_complexity_over_time <- host_over_time_parent_task_data %>%
+  group_by(
+    SEED,
+    environment,
+    sym_condition,
+    update,
+    task_complexity,
+    OrgCounts_host_count
+  ) %>%
+  summarize(
+    task_complexity_in_parent_count = sum(task_in_parent_count)
+  ) %>%
+  ungroup() %>%
+  mutate(
+    complexity_prop = task_complexity_in_parent_count / OrgCounts_host_count
+  ) %>%
+  group_by(
+    SEED,
+    environment,
+    sym_condition,
+    update
+  ) %>%
+  summarize(
+    mean_complexity = sum(task_complexity * complexity_prop)
+  )
+
+label_data <- avg_complexity_over_time %>%
+  filter(update == 200000) %>%
+  group_by(environment) %>%
+  summarize(
+    mean_complexity = mean(mean_complexity)
+  )
+
+avg_complexity_over_time_plt <- avg_complexity_over_time %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = mean_complexity,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = mean_complexity,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  # guides(fill = guide_legend(override.aes = aes(label = ""))) +
+  theme(
+    legend.position = "bottom"
+  )
+# host_sym_any_match_plt
+ggsave(
+  file = paste(plot_dir, "avg_complexity_over_time_plt.pdf", sep = "/"),
+  plot = avg_complexity_over_time_plt,
+  width = 15,
+  height = 8
+)
+```
+#### Task counts over time
+
+```{r}
+host_over_time_parent_task_data <- host_over_time_parent_task_data %>%
+  mutate(
+    seed_num = as.numeric(as.character(SEED))
+  )
+min_seeds <- host_over_time_parent_task_data %>%
+  group_by(treatment) %>%
+  summarise(
+    min_seed = min(seed_num)
+  )
+
+host_over_time_parent_task_data <- host_over_time_parent_task_data %>%
+  left_join(min_seeds, by = join_by(treatment)) %>%
+  mutate(rep_id = seed_num - min_seed) %>%
+  mutate(rep_id = as.factor(rep_id))
+
+host_task_dist_over_time_plt <- host_over_time_parent_task_data %>%
+  filter(update %% 1000 == 0) %>%
+  ggplot(
+    mapping = aes(
+      x = update,
+      y = task_in_parent_count,
+      fill = task
+    )
+  ) +
+  geom_area(position = "stack") +
+  facet_grid(environment ~ rep_id) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(angle = 60, hjust = 1)
+  )
+
+ggsave(
+  file = paste(plot_dir, "host_task_dist_over_time_plt.pdf", sep = "/"),
+  plot = host_task_dist_over_time_plt,
+  width = 30,
+  height = 20
+)
+```
+
+```{r}
+host_task_complexity_dist_over_time_plt <- host_over_time_parent_task_data %>%
+  mutate(task_complexity = as.factor(task_complexity)) %>%
+  group_by(SEED, update, environment, rep_id, task_complexity) %>%
+  summarize(
+    task_complexity_count = sum(task_in_parent_count)
+  ) %>%
+  filter(update %% 1000 == 0) %>%
+  ggplot(
+    mapping = aes(
+      x = update,
+      y = task_complexity_count,
+      fill = task_complexity
+    )
+  ) +
+  geom_area(position = "stack") +
+  facet_grid(environment ~ rep_id) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(angle = 60, hjust = 1)
+  )
+
+ggsave(
+  file = paste(plot_dir, "host_task_complexity_dist_over_time_plt.pdf", sep = "/"),
+  plot = host_task_complexity_dist_over_time_plt,
+  width = 30,
+  height = 20
+)
+```
+
+### Symbionts
+
+Quantify whether tasks have been performed over course of entire run.
+
+```{r}
+# Pivot task data long:
+# 1) Select only relevant columns
+over_time_sym_parent_task_data <- time_data %>%
+  select(
+    SEED,
+    treatment,
+    sym_condition,
+    environment,
+    update,
+    CurUpdate_AND_NOT_in_sym_parent_org_counts,
+    CurUpdate_AND_in_sym_parent_org_counts,
+    CurUpdate_EQU_in_sym_parent_org_counts,
+    CurUpdate_NAND_in_sym_parent_org_counts,
+    CurUpdate_NOR_in_sym_parent_org_counts,
+    CurUpdate_NOT_in_sym_parent_org_counts,
+    CurUpdate_OR_NOT_in_sym_parent_org_counts,
+    CurUpdate_OR_in_sym_parent_org_counts,
+    CurUpdate_XOR_in_sym_parent_org_counts
+  ) %>%
+  pivot_longer(
+    c(
+      CurUpdate_AND_NOT_in_sym_parent_org_counts,
+      CurUpdate_AND_in_sym_parent_org_counts,
+      CurUpdate_EQU_in_sym_parent_org_counts,
+      CurUpdate_NAND_in_sym_parent_org_counts,
+      CurUpdate_NOR_in_sym_parent_org_counts,
+      CurUpdate_NOT_in_sym_parent_org_counts,
+      CurUpdate_OR_NOT_in_sym_parent_org_counts,
+      CurUpdate_OR_in_sym_parent_org_counts,
+      CurUpdate_XOR_in_sym_parent_org_counts
+    ),
+    names_to = "task",
+    values_to = "task_in_parent_count"
+  ) %>%
+  mutate(
+    task = str_replace(task, "CurUpdate_", "")
+  ) %>%
+  mutate(
+    task = str_replace(task, "_in_sym_parent_org_counts", "")
+  ) %>%
+  mutate(
+    task_completed_by_parent = task_in_parent_count >= threshold,
+    task = factor(
+      task,
+      levels = tasks,
+      labels = tasks
+    )
+  ) %>%
+  mutate(
+    task_complexity = case_when(
+      task == "NOT" ~ 1,
+      task == "NAND" ~ 1,
+      task == "OR_NOT" ~ 2,
+      task == "AND" ~ 2,
+      task == "OR" ~ 3,
+      task == "AND_NOT" ~ 3,
+      task == "NOR" ~ 4,
+      task == "XOR" ~ 4,
+      task == "EQU" ~ 5,
+      .default = -1
+    )
+  )
+
+sym_parent_tasks_all_time_by_task <- over_time_sym_parent_task_data %>%
+  group_by(
+    SEED,
+    treatment,
+    sym_condition,
+    environment,
+    task
+  ) %>%
+  summarize(
+    n = n(),
+    parent_task_completed_ever = any(task_completed_by_parent)
+  ) %>%
+  ungroup() %>%
+  group_by(
+    treatment,
+    sym_condition,
+    environment,
+    task
+  ) %>%
+  summarize(
+    n = n(),
+    parent_tasks_completed_ever = sum(parent_task_completed_ever == TRUE)
+  )
+
+# parent_tasks_all_time_total <- parent_tasks_all_time_by_task %>%
+
+```
+
+```{r}
+sym_parent_tasks_all_time_by_task <- sym_parent_tasks_all_time_by_task %>%
+  mutate(
+    sym_condition = factor(
+      sym_condition,
+      levels = c(
+        "no-syms",
+        "parasite",
+        "mutualist"
+      )
+    )
+  )
+sym_parent_tasks_all_time_by_task_plt <- sym_parent_tasks_all_time_by_task %>%
+  filter(sym_condition != "no-syms") %>%
+  ggplot(
+    aes(
+      x = task,
+      y = parent_tasks_completed_ever
+    )
+  ) +
+  geom_col(
+    position = "dodge",
+    alpha = 0.5
+  ) +
+  geom_text(
+    aes(label = parent_tasks_completed_ever),
+    position = position_dodge(width = 1),
+    vjust = -0.5,
+    size = 2
+  ) +
+  scale_x_discrete() +
+  scale_y_continuous(
+    limits = c(0, num_replicates+1)
+  ) +
+  facet_wrap(
+    ~environment,
+    nrow = 1,
+    labeller = label_both
+  ) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(
+      angle = 90,
+      hjust = 1
+    )
+  )
+ggsave(
+  file = paste(plot_dir, "sym_parent_tasks_all_time_by_task_plt.pdf", sep = "/"),
+  plot = sym_parent_tasks_all_time_by_task_plt,
+  width = 15,
+  height = 8
+)
+```
+
+#### Task counts over time
+
+```{r}
+over_time_sym_parent_task_data <- over_time_sym_parent_task_data %>%
+  mutate(
+    seed_num = as.numeric(as.character(SEED))
+  )
+min_seeds <- over_time_sym_parent_task_data %>%
+  group_by(treatment) %>%
+  summarise(
+    min_seed = min(seed_num)
+  )
+
+over_time_sym_parent_task_data <- over_time_sym_parent_task_data %>%
+  left_join(min_seeds, by = join_by(treatment)) %>%
+  mutate(rep_id = seed_num - min_seed) %>%
+  mutate(rep_id = as.factor(rep_id))
+
+sym_task_dist_over_time_plt <- over_time_sym_parent_task_data %>%
+  filter(update %% 1000 == 0) %>%
+  ggplot(
+    mapping = aes(
+      x = update,
+      y = task_in_parent_count,
+      fill = task
+    )
+  ) +
+  geom_area(position = "stack") +
+  facet_grid(environment ~ rep_id) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(angle = 60, hjust = 1)
+  )
+
+ggsave(
+  file = paste(plot_dir, "sym_task_dist_over_time_plt.pdf", sep = "/"),
+  plot = sym_task_dist_over_time_plt,
+  width = 30,
+  height = 20
+)
+```
+
+```{r}
+sym_task_complexity_dist_over_time_plt <- over_time_sym_parent_task_data %>%
+  mutate(task_complexity = as.factor(task_complexity)) %>%
+  group_by(SEED, update, environment, rep_id, task_complexity) %>%
+  summarize(
+    task_complexity_count = sum(task_in_parent_count)
+  ) %>%
+  filter(update %% 1000 == 0) %>%
+  ggplot(
+    mapping = aes(
+      x = update,
+      y = task_complexity_count,
+      fill = task_complexity
+    )
+  ) +
+  geom_area(position = "stack") +
+  facet_grid(environment ~ rep_id) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(angle = 60, hjust = 1)
+  )
+
+ggsave(
+  file = paste(plot_dir, "sym_task_complexity_dist_over_time_plt.pdf", sep = "/"),
+  plot = sym_task_complexity_dist_over_time_plt,
+  width = 30,
+  height = 20
+)
+```
+
+### Host diversity
+
+#### Host entropy of task sets
+
+```{r}
+host_parent_entropy_task_sets_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = CurUpdate_host_parent_entropy_task_sets,
+      color = sym_condition,
+      fill = sym_condition
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  scale_color_bright() +
+  scale_fill_bright() +
+  facet_wrap(
+    ~environment,
+    ncol = 1,
+    axes = "all_x",
+    labeller = label_both
+  ) +
+  theme(
+    legend.position = "bottom"
+  )
+ggsave(
+  file = paste(plot_dir, "host_parent_entropy_task_sets_plt.pdf", sep = "/"),
+  plot = host_parent_entropy_task_sets_plt,
+  width = 8,
+  height = 15
+)
+```
+
+```{r}
+host_parent_entropy_task_sets_env_together_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = CurUpdate_host_parent_entropy_task_sets,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  theme(
+    legend.position = "bottom"
+  )
+ggsave(
+  file = paste(plot_dir, "host_parent_entropy_task_sets_env_together_plt.pdf", sep = "/"),
+  plot = host_parent_entropy_task_sets_env_together_plt,
+  width = 15,
+  height = 8
+)
+```
+
+
+```{r}
+host_final_entopy_task_sets_elapsed_plt <- summary_data %>%
+  ggplot(
+    aes(
+      x = sym_condition,
+      fill = sym_condition,
+      y = CurUpdate_host_parent_entropy_task_sets
+    )
+  ) +
+  geom_point(
+    mapping=aes(color = sym_condition),
+    position = position_jitter(width = .15),
+    size = .5,
+    alpha = 0.8
+  ) +
+  geom_boxplot(
+    width = .1,
+    outlier.shape = NA,
+    alpha = 0.5
+  ) +
+  scale_x_discrete() +
+  facet_wrap(
+    ~environment,
+    nrow = 1
+  ) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(
+      angle = 60,
+      hjust = 1
+    )
+  )
+ggsave(
+  file = paste(plot_dir, "host_final_entopy_task_sets_elapsed_plt.pdf", sep = "/"),
+  plot = host_final_entopy_task_sets_elapsed_plt,
+  width = 10,
+  height = 8
+)
+```
+
+### Symbiont diversity
+
+#### Symbiont entropy of task sets
+
+```{r}
+sym_parent_entropy_task_sets_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = CurUpdate_sym_parent_entropy_task_sets,
+      color = sym_condition,
+      fill = sym_condition
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  scale_color_bright() +
+  scale_fill_bright() +
+  facet_wrap(
+    ~environment,
+    ncol = 1,
+    axes = "all_x",
+    labeller = label_both
+  ) +
+  theme(
+    legend.position = "bottom"
+  )
+ggsave(
+  file = paste(plot_dir, "sym_parent_entropy_task_sets_plt.pdf", sep = "/"),
+  plot = sym_parent_entropy_task_sets_plt,
+  width = 8,
+  height = 15
+)
+```
+
+```{r}
+
+label_data <- time_data %>%
+  filter(update == 200000) %>%
+  group_by(environment, sym_condition) %>%
+  summarize(
+    label_pos = mean(CurUpdate_sym_parent_entropy_task_sets)
+  )
+
+sym_parent_entropy_task_sets_env_together_plt <- time_data %>%
+  filter(sym_condition != "no-syms") %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = CurUpdate_sym_parent_entropy_task_sets,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = label_pos,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  theme(
+    legend.position = "bottom"
+  )
+ggsave(
+  file = paste(plot_dir, "sym_parent_entropy_task_sets_env_together_plt.pdf", sep = "/"),
+  plot = sym_parent_entropy_task_sets_env_together_plt,
+  width = 15,
+  height = 8
+)
+```
+
+
+```{r}
+sym_final_entopy_task_sets_elapsed_plt <- summary_data %>%
+  ggplot(
+    aes(
+      x = sym_condition,
+      fill = sym_condition,
+      y = CurUpdate_sym_parent_entropy_task_sets
+    )
+  ) +
+  geom_point(
+    mapping=aes(color = sym_condition),
+    position = position_jitter(width = .15),
+    size = .5,
+    alpha = 0.8
+  ) +
+  geom_boxplot(
+    width = .1,
+    outlier.shape = NA,
+    alpha = 0.5
+  ) +
+  scale_x_discrete() +
+  facet_wrap(
+    ~environment,
+    nrow = 1
+  ) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(
+      angle = 60,
+      hjust = 1
+    )
+  )
+ggsave(
+  file = paste(plot_dir, "sym_final_entopy_task_sets_elapsed_plt.pdf", sep = "/"),
+  plot = sym_final_entopy_task_sets_elapsed_plt,
+  width = 10,
+  height = 8
+)
+```
+
+## Generations elapsed
+
+### Hosts
+
+```{r}
+host_avg_gens_elapsed_plt <- summary_data %>%
+  ggplot(
+    aes(x = sym_condition, fill = sym_condition, y = CurUpdate_host_mean_generations)
+  ) +
+  geom_point(
+    mapping = aes(color = sym_condition),
+    position = position_jitter(width = .15),
+    size = .5,
+    alpha = 0.8
+  ) +
+  geom_boxplot(
+    width = .1,
+    outlier.shape = NA,
+    alpha = 0.5
+  ) +
+  scale_x_discrete() +
+  facet_wrap(
+    ~environment,
+    nrow = 1
+  ) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(
+      angle = 60,
+      hjust = 1
+    )
+  )
+ggsave(
+  file = paste(plot_dir, "host_avg_gens_elapsed_plt.pdf", sep = "/"),
+  plot = host_avg_gens_elapsed_plt,
+  width = 15,
+  height = 8
+)
+```
+
+```{r}
+summary_data %>%
+  group_by(
+    sym_condition,
+    environment
+  ) %>%
+  summarise(
+    mean_gens = mean(CurUpdate_host_mean_generations),
+    median_gens = median(CurUpdate_host_mean_generations),
+    var_gens = var(CurUpdate_host_mean_generations),
+    sdev_gens = sd(CurUpdate_host_mean_generations)
+  )
+```
+
+## Evolutionary engagement over time
+
+```{r}
+label_data <- time_data %>%
+  filter(update == 200000) %>%
+  group_by(environment) %>%
+  summarize(
+    mean_final_matches = mean(CurUpdate_host_sym_any_matches_total)
+  )
+host_sym_any_match_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = CurUpdate_host_sym_any_matches_total,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = mean_final_matches,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  # guides(fill = guide_legend(override.aes = aes(label = ""))) +
+  theme(
+    legend.position = "bottom"
+  )
+# host_sym_any_match_plt
+ggsave(
+  file = paste(plot_dir, "host_sym_any_match_plt.pdf", sep = "/"),
+  plot = host_sym_any_match_plt,
+  width = 15,
+  height = 8
+)
+```
+
+## Transmission
+
+### Horizontal transmission successes
+
+```{r}
+label_data <- time_data %>%
+  filter(update == 200000) %>%
+  group_by(environment) %>%
+  summarize(
+    label_pos = mean(TransmissionRates_horiz_success)
+  )
+horiz_success_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = TransmissionRates_horiz_success,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = label_pos,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  # guides(fill = guide_legend(override.aes = aes(label = ""))) +
+  theme(
+    legend.position = "bottom"
+  )
+# host_sym_any_match_plt
+ggsave(
+  file = paste(plot_dir, "horiz_success_plt.pdf", sep = "/"),
+  plot = horiz_success_plt,
+  width = 15,
+  height = 8
+)
+```
+
+### Horizontal transmission attempts
+
+```{r}
+label_data <- time_data %>%
+  filter(update == 200000) %>%
+  group_by(environment) %>%
+  summarize(
+    label_pos = mean(TransmissionRates_horiz_attempt)
+  )
+horiz_attempt_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = TransmissionRates_horiz_attempt,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = label_pos,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  # guides(fill = guide_legend(override.aes = aes(label = ""))) +
+  theme(
+    legend.position = "bottom"
+  )
+# host_sym_any_match_plt
+ggsave(
+  file = paste(plot_dir, "horiz_attempt_plt.pdf", sep = "/"),
+  plot = horiz_attempt_plt,
+  width = 15,
+  height = 8
+)
+```
+
+### Vertical transmission success
+
+```{r}
+label_data <- time_data %>%
+  filter(update == 200000) %>%
+  group_by(environment) %>%
+  summarize(
+    label_pos = mean(TransmissionRates_vert_success)
+  )
+vert_success_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = TransmissionRates_vert_success,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = label_pos,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  # guides(fill = guide_legend(override.aes = aes(label = ""))) +
+  theme(
+    legend.position = "bottom"
+  )
+# host_sym_any_match_plt
+ggsave(
+  file = paste(plot_dir, "vert_success_plt.pdf", sep = "/"),
+  plot = vert_success_plt,
+  width = 15,
+  height = 8
+)
+```

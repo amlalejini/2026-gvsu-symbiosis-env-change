@@ -1282,6 +1282,139 @@ ggsave(
 )
 ```
 
+### Symbiont diversity
+
+#### Symbiont entropy of task sets
+
+```{r}
+sym_parent_entropy_task_sets_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = CurUpdate_sym_parent_entropy_task_sets,
+      color = sym_condition,
+      fill = sym_condition
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  scale_color_bright() +
+  scale_fill_bright() +
+  facet_wrap(
+    ~environment,
+    ncol = 1,
+    axes = "all_x",
+    labeller = label_both
+  ) +
+  theme(
+    legend.position = "bottom"
+  )
+ggsave(
+  file = paste(plot_dir, "sym_parent_entropy_task_sets_plt.pdf", sep = "/"),
+  plot = sym_parent_entropy_task_sets_plt,
+  width = 8,
+  height = 15
+)
+```
+
+```{r}
+
+label_data <- time_data %>%
+  filter(update == 200000) %>%
+  group_by(environment, sym_condition) %>%
+  summarize(
+    label_pos = mean(CurUpdate_sym_parent_entropy_task_sets)
+  )
+
+sym_parent_entropy_task_sets_env_together_plt <- time_data %>%
+  filter(sym_condition != "no-syms") %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = CurUpdate_sym_parent_entropy_task_sets,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = label_pos,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  theme(
+    legend.position = "bottom"
+  )
+ggsave(
+  file = paste(plot_dir, "sym_parent_entropy_task_sets_env_together_plt.pdf", sep = "/"),
+  plot = sym_parent_entropy_task_sets_env_together_plt,
+  width = 15,
+  height = 8
+)
+```
+
+
+```{r}
+sym_final_entopy_task_sets_elapsed_plt <- summary_data %>%
+  ggplot(
+    aes(
+      x = sym_condition,
+      fill = sym_condition,
+      y = CurUpdate_sym_parent_entropy_task_sets
+    )
+  ) +
+  geom_point(
+    mapping=aes(color = sym_condition),
+    position = position_jitter(width = .15),
+    size = .5,
+    alpha = 0.8
+  ) +
+  geom_boxplot(
+    width = .1,
+    outlier.shape = NA,
+    alpha = 0.5
+  ) +
+  scale_x_discrete() +
+  facet_wrap(
+    ~environment,
+    nrow = 1
+  ) +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(
+      angle = 60,
+      hjust = 1
+    )
+  )
+ggsave(
+  file = paste(plot_dir, "sym_final_entopy_task_sets_elapsed_plt.pdf", sep = "/"),
+  plot = sym_final_entopy_task_sets_elapsed_plt,
+  width = 10,
+  height = 8
+)
+```
+
 ## Generations elapsed
 
 ### Hosts

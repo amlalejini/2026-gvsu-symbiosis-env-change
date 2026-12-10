@@ -1382,10 +1382,165 @@ host_sym_any_match_plt <- time_data %>%
   theme(
     legend.position = "bottom"
   )
-host_sym_any_match_plt
+# host_sym_any_match_plt
 ggsave(
   file = paste(plot_dir, "host_sym_any_match_plt.pdf", sep = "/"),
   plot = host_sym_any_match_plt,
+  width = 15,
+  height = 8
+)
+```
+
+## Transmission
+
+### Horizontal transmission successes
+
+```{r}
+label_data <- time_data %>%
+  filter(update == 200000) %>%
+  group_by(environment) %>%
+  summarize(
+    label_pos = mean(TransmissionRates_horiz_success)
+  )
+horiz_success_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = TransmissionRates_horiz_success,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = label_pos,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  # guides(fill = guide_legend(override.aes = aes(label = ""))) +
+  theme(
+    legend.position = "bottom"
+  )
+# host_sym_any_match_plt
+ggsave(
+  file = paste(plot_dir, "horiz_success_plt.pdf", sep = "/"),
+  plot = horiz_success_plt,
+  width = 15,
+  height = 8
+)
+```
+
+### Horizontal transmission attempts
+
+```{r}
+label_data <- time_data %>%
+  filter(update == 200000) %>%
+  group_by(environment) %>%
+  summarize(
+    label_pos = mean(TransmissionRates_horiz_attempt)
+  )
+horiz_attempt_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = TransmissionRates_horiz_attempt,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = label_pos,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  # guides(fill = guide_legend(override.aes = aes(label = ""))) +
+  theme(
+    legend.position = "bottom"
+  )
+# host_sym_any_match_plt
+ggsave(
+  file = paste(plot_dir, "horiz_attempt_plt.pdf", sep = "/"),
+  plot = horiz_attempt_plt,
+  width = 15,
+  height = 8
+)
+```
+
+### Vertical transmission success
+
+```{r}
+label_data <- time_data %>%
+  filter(update == 200000) %>%
+  group_by(environment) %>%
+  summarize(
+    label_pos = mean(TransmissionRates_vert_success)
+  )
+vert_success_plt <- time_data %>%
+  filter(update %% 10000 == 0) %>%
+  ggplot(
+    aes(
+      x = update,
+      y = TransmissionRates_vert_success,
+      color = environment,
+      fill = environment
+    )
+  ) +
+  stat_summary(fun = "mean", geom = "line") +
+  stat_summary(
+    fun.data = "mean_cl_boot",
+    fun.args = list(conf.int = 0.95),
+    geom = "ribbon",
+    alpha = 0.2,
+    linetype = 0
+  ) +
+  geom_label_repel(
+    data = label_data,
+    mapping = aes(
+      y = label_pos,
+      label = environment
+    ),
+    x = 200000,
+    fill = "white",
+    nudge_x = 1,
+    show.legend = FALSE
+  ) +
+  # guides(fill = guide_legend(override.aes = aes(label = ""))) +
+  theme(
+    legend.position = "bottom"
+  )
+# host_sym_any_match_plt
+ggsave(
+  file = paste(plot_dir, "vert_success_plt.pdf", sep = "/"),
+  plot = vert_success_plt,
   width = 15,
   height = 8
 )
